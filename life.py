@@ -1,8 +1,11 @@
+#!/usr/bin/env python3
+
 from sfml.graphics import *
 from sfml.system import *
 from sfml.window import *
 from math import *
-
+from enum import *
+import logging
 
 class Body(CircleShape):
 
@@ -13,9 +16,11 @@ class Body(CircleShape):
         self.mass = m
         self.restitution = 0.7
         self.fill_color = Color.CYAN
-        self.inv_mass = 1 / m if m > 0 else 0
+        self.inv_mass = 1 / m if m > 0 else 0 # Why is this method have an over convience?
 
     def update(self, dt):
+        if self.mass == 0:
+            return
         self.position += self.velocity * dt
         
 
@@ -32,8 +37,8 @@ class World:
         self.view_rect = Rect(Vector2(0, 0), Vector2(3500, 2000))
         self.camera = View(self.view_rect)
         self.bodies = [
-            Body(Vector2(500, 500), Vector2(100, 0), 1000),
-            Body(Vector2(1000, 500), Vector2(100, 0), 1000),
+            Body(Vector2(500, 500), Vector2(100, 0), 100),
+            Body(Vector2(1000, 500), Vector2(-100, 0), 75),
         ]
 
     def tick(self) -> None:
@@ -41,14 +46,45 @@ class World:
         if self.dt > 0.1:
             self.dt = 0
 
-    def resolve_collision(self, body_a: Body, body_b: Body) -> None:
-        delta = body_b.position - body_a.position
-        distance = sqrt(delta.x * delta.x + delta.y * delta.y)
-        print(distance)
+    def resolve_collision(self) -> None:
 
-        total_radius = body_a.radius + body_b.radius
+        for body_a in self.bodies:
+            for body_b in self.bodies:
 
+                if body_a == body_b:
+                    continue
+                
+                delta = body_b.position - body_a.position
+                distance = sqrt(delta.x * delta.x + delta.y * delta.y)
+                total_radius = body_a.radius + body_b.radius
 
+                if distance >= total_radius or distance == 0: # ???
+                    return
+
+                normal = delta / distance
+                penetration = total_radius - distance
+                total_inv_mass = body_b.inv_mass + body_a.inv_mass
+
+                correction = normal * (penetration / total_inv_mass)
+
+                body_a.position = body_a.position - correction * body_a.inv_mass
+                body_b.position = body_b.position + correction * body_b.inv_mass
+
+                rel_vel = body_b.velocity - body_a.velocity
+                vel_along_normal = normal.x * rel_vel.x + normal.y * normal.y
+
+                if vel_along_normal > 0:
+                    logging.warning("Different direction.")
+                    return
+
+                e = min(body_a.restitution, body_b.restitution)
+
+                j = -(1.0 + e) * vel_along_normal
+                j /= total_inv_mass
+
+                body_a.velocity = body_a.velocity - normal * (j * body_a.inv_mass)
+                body_b.velocity = body_b.velocity + normal * (j * body_b.inv_mass)
+                                            
 
     def execute(self) -> None:
         text = Text(self.font, "hello world")
@@ -66,7 +102,7 @@ class World:
                     if event.code == Key.ESCAPE:
                         self.window.close()
 
-            # self.resolve_collision(self.bodies[0], self.bodies[1])
+            self.resolve_collision()
             for body in self.bodies:
                 body.update(self.dt)
 
@@ -80,6 +116,8 @@ class World:
 # ---------- Entry point ------------
 
 def main():
+    logging.basicConfig(format='%(asctime)s %(message)s', datefmt='[%m/%d/%Y]')
+    logging.warning('Hello logger')
     World().execute()
 
 
