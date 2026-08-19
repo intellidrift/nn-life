@@ -24,15 +24,21 @@ class Body(CircleShape):
         self.position += self.velocity * dt
         
 
-class World:  
+class World:
+    logger = logging.getLogger("Computing situation")
+
     title = "Experimento app"
     mode = VideoMode(3500, 2000)
     window = RenderWindow(mode, title)
     clock = Clock()
     font = Font.from_file("font.ttf")
     dt = 0
+    dt_accum = 0
     
     def __init__(self) -> None:
+        logging.basicConfig(format='%(asctime)s %(message)s', datefmt='[%m/%d/%Y]', level=logging.INFO)
+        self.logger.info('Starting experimento.')
+
         self.window.set_framerate_limit(144)
         self.view_rect = Rect(Vector2(0, 0), Vector2(3500, 2000))
         self.camera = View(self.view_rect)
@@ -45,6 +51,13 @@ class World:
         self.dt = self.clock.restart().seconds
         if self.dt > 0.1:
             self.dt = 0
+
+    def is_reach_time(self, sec) -> bool:
+        self.dt_accum += self.dt
+        if self.dt_accum > 1:
+            self.dt_accum = 0
+            return True
+        return False
 
     def resolve_collision(self) -> None:
 
@@ -72,10 +85,13 @@ class World:
 
                 rel_vel = body_b.velocity - body_a.velocity
                 vel_along_normal = normal.x * rel_vel.x + normal.y * normal.y
+                # vel_along_normal => scalar
 
                 if vel_along_normal > 0:
-                    logging.warning("Different direction.")
+                    self.logger.info("Different direction.")
                     return
+
+                self.logger.info("Starting impulse computiong.")
 
                 e = min(body_a.restitution, body_b.restitution)
 
@@ -116,8 +132,6 @@ class World:
 # ---------- Entry point ------------
 
 def main():
-    logging.basicConfig(format='%(asctime)s %(message)s', datefmt='[%m/%d/%Y]')
-    logging.warning('Hello logger')
     World().execute()
 
 
