@@ -3,9 +3,27 @@
 from sfml.graphics import *
 from sfml.system import *
 from sfml.window import *
+
 from math import *
 from enum import *
+from random import *
+
 import logging
+
+
+# TODO: Need to has been collected 
+# into the some config or resources instance
+GRAVITY      = 0.8
+RESTITUTION  = 0.7
+APP_TITLE    = "NN-LIFE"
+FONT_PATH    = "./font.ttf"
+FRAME_LIMIT  = 144
+
+class BodyType(Enum):
+    CIRCLE = 0
+    RECT   = 1
+    LINE   = 2
+
 
 class Body(CircleShape):
 
@@ -14,9 +32,9 @@ class Body(CircleShape):
         self.position= pos
         self.velocity= vel
         self.mass = m
-        self.restitution = 0.7
+        self.restitution = RESTITUTION
         self.fill_color = Color.CYAN
-        self.inv_mass = 1 / m if m > 0 else 0 # Why is this method have an over convience?
+        self.inv_mass = 1 / m if m > 0 else 0
 
     def update(self, dt):
         if self.mass == 0:
@@ -25,21 +43,25 @@ class Body(CircleShape):
         
 
 class World:
-    logger = logging.getLogger("Computing situation")
 
-    title = "Experimento app"
+    # TODO: Need to move in an utils instance
+    logger = logging.getLogger()
+
+    title = APP_TITLE
     mode = VideoMode(3500, 2000)
-    window = RenderWindow(mode, title)
+    window = RenderWindow(mode, APP_TITLE)
     clock = Clock()
-    font = Font.from_file("font.ttf")
+    font = Font.from_file(FONT_PATH)
     dt = 0
     dt_accum = 0
     
     def __init__(self) -> None:
+
+        # TODO: Need to been customized in utils instance
         logging.basicConfig(format='%(asctime)s %(message)s', datefmt='[%m/%d/%Y]', level=logging.INFO)
         self.logger.info('Starting experimento.')
 
-        self.window.set_framerate_limit(144)
+        self.window.set_framerate_limit(FRAME_LIMIT)
         self.view_rect = Rect(Vector2(0, 0), Vector2(3500, 2000))
         self.camera = View(self.view_rect)
         self.bodies = [
@@ -47,24 +69,13 @@ class World:
             Body(Vector2(1000, 500), Vector2(-100, 0), 75),
         ]
 
-    def tick(self) -> None:
-        self.dt = self.clock.restart().seconds
-        if self.dt > 0.1:
-            self.dt = 0
-
-    def is_reach_time(self, sec) -> bool:
-        self.dt_accum += self.dt
-        if self.dt_accum > 1:
-            self.dt_accum = 0
-            return True
-        return False
-
-    def resolve_collision(self) -> None:
+    # TODO: Move to new CollisionSystem class
+    def resolve_CC_collision(self) -> None:
 
         for body_a in self.bodies:
             for body_b in self.bodies:
 
-                if body_a == body_b:
+                if body_a == body_b: # 85: distance == 0 duplicating logic
                     continue
                 
                 delta = body_b.position - body_a.position
@@ -85,7 +96,7 @@ class World:
 
                 rel_vel = body_b.velocity - body_a.velocity
                 vel_along_normal = normal.x * rel_vel.x + normal.y * normal.y
-                # vel_along_normal => scalar
+                # vel_along_normal == scalar
 
                 if vel_along_normal > 0:
                     self.logger.info("Different direction.")
@@ -101,7 +112,6 @@ class World:
                 body_a.velocity = body_a.velocity - normal * (j * body_a.inv_mass)
                 body_b.velocity = body_b.velocity + normal * (j * body_b.inv_mass)
                                             
-
     def execute(self) -> None:
         text = Text(self.font, "hello world")
         text.position = Vector2(0, 30)
@@ -118,7 +128,7 @@ class World:
                     if event.code == Key.ESCAPE:
                         self.window.close()
 
-            self.resolve_collision()
+            self.resolve_CC_collision()
             for body in self.bodies:
                 body.update(self.dt)
 
@@ -128,6 +138,17 @@ class World:
             self.window.draw(text)
             self.window.display()
 
+    def tick(self) -> None:
+        self.dt = self.clock.restart().seconds
+        if self.dt > 0.1:
+            self.dt = 0
+
+    def is_reach_time(self, sec) -> bool:
+        self.dt_accum += self.dt
+        if self.dt_accum > sec:
+            self.dt_accum = 0
+            return True
+        return False
 
 # ---------- Entry point ------------
 
