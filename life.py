@@ -19,15 +19,34 @@ APP_TITLE    = "NN-LIFE"
 FONT_PATH    = "./font.ttf"
 FRAME_LIMIT  = 144
 
+
 class BodyType(Enum):
     CIRCLE = 0
     RECT   = 1
     LINE   = 2
 
 
+class LineShape(RectangleShape):
+
+    def __init__(self, start : Vector2, end : Vector2, thickness) -> None:
+        super().__init__((0, 0))
+        self.render(start, end, thickness)
+
+    def render(self, start : Vector2, end : Vector2, thickness) -> None:
+        direction = end - start
+        length = sqrt(direction.x ** 2 + direction.y ** 2)
+
+        self.size = Vector2(length, thickness)
+        self.origin = Vector2(0, thickness / 2)
+        self.position = start
+
+        angle = atan2(direction.y, direction.x) * 180.0 / 3.14 
+        self.rotation = angle
+
+
 class Body(CircleShape):
 
-    def __init__(self, pos, vel, m, radius=25) -> None:
+    def __init__(self, pos, vel, m, radius=50) -> None:
         super().__init__(radius)
         self.position= pos
         self.velocity= vel
@@ -36,11 +55,20 @@ class Body(CircleShape):
         self.fill_color = Color.CYAN
         self.inv_mass = 1 / m if m > 0 else 0
 
-    def update(self, dt):
+        self.line = LineShape(self.position, self.position + Vector2(100, 100), 6)
+        self.line.fill_color = Color.BLACK
+
+    def update(self, dt) -> None:
         if self.mass == 0:
             return
         self.position += self.velocity * dt
-        
+        self.render_line()
+
+    def render_line(self) -> None:
+        offset_y = Vector2(0, self.radius)
+        offset_x = Vector2(self.radius * 2, 0)
+        self.line.render(self.position + offset_y, self.position + offset_y + offset_x, 6)
+
 
 class World:
 
@@ -115,7 +143,7 @@ class World:
     def execute(self) -> None:
         text = Text(self.font, "hello world")
         text.position = Vector2(0, 30)
-        text.fill_color = Color.GREEN 
+        text.fill_color = Color.GREEN
         
         while self.window.is_open:
             self.tick()
@@ -133,9 +161,13 @@ class World:
                 body.update(self.dt)
 
             self.window.clear(Color(80, 80, 80))
+
             for body in self.bodies:
                 self.window.draw(body)
+                self.window.draw(body.line)
+
             self.window.draw(text)
+
             self.window.display()
 
     def tick(self) -> None:
