@@ -12,42 +12,64 @@ import math
 import random
 import logging
 
-GRAVITY      = 0.8
-RESTITUTION  = 0.7
-APP_TITLE    = "NN-LIFE"
-FONT_PATH    = "./font.ttf"
-FRAME_LIMIT  = 144
+GRAVITY = 0.8
+RESTITUTION = 0.7
+APP_TITLE = "NN-LIFE"
+FONT_PATH = "./font.ttf"
+FRAME_LIMIT = 144
+
 
 class BodyType(Enum):
     CIRCLE = 0
-    RECT   = 1
-    LINE   = 2
-    TEXT   = 3
+    RECT = 1
+    LINE = 2
+    TEXT = 3
 
-class Message(Text):
 
-    def __init__(self, font, string = None, character_size = 30):
+# TODO: Need to fix rotation. At the point, I can rewrite line like a primitive.
+class LineShape(RectangleShape):
+
+    def __init__(self, start: Vector2, end: Vector2, thickness) -> None:
+        super().__init__((0, 0))
+        self.update(start, end, thickness)
+
+    def update(self, start: Vector2, end: Vector2, thickness) -> None:
+        direction = end - start
+        length = math.sqrt(direction.x**2 + direction.y**2)
+
+        self.size = Vector2(length, thickness)
+        self.origin = Vector2(0, thickness / 2)
+        self.position = start
+
+        angle = math.atan2(direction.y, direction.x) * 180.0 / 3.14
+        self.rotation = angle
+
+
+class ScreenInfo(Text):
+
+    def __init__(self, font, string=None, character_size=30):
         super().__init__(font, string, character_size)
 
     def update(dt):
-        pass        
+        pass
 
 
 class Body(CircleShape):
 
-    def __init__(self, pos, vel, m, radius=50) -> None:
+    def __init__(self, pos, vel, mass, radius=50) -> None:
         super().__init__(radius)
-        self.position= pos
-        self.velocity= vel
-        self.mass = m
+        self.position = pos
+        self.velocity = vel
+        self.mass = mass
         self.restitution = RESTITUTION
         self.fill_color = Color.CYAN
-        self.inv_mass = 1 / m if m > 0 else 0
+        self.inv_mass = 1 / mass if mass > 0 else 0
 
     def update(self, dt) -> None:
         if self.mass == 0:
             return
         self.position += self.velocity * dt
+
 
 class World:
 
@@ -56,39 +78,43 @@ class World:
 
     title = APP_TITLE
     mode = VideoMode(3500, 2000)
-    window = RenderWindow(mode, APP_TITLE)
+    window = RenderWindow(mode, APP_TITLE, Style.CLOSE | Style.TITLEBAR)
     clock = Clock()
     font = Font.from_file(FONT_PATH)
     dt = 0
+    dt_accum = 0
     paused = False
-    
+
     def __init__(self) -> None:
 
         # TODO: Need to been customized in utils instance
-        logging.basicConfig(format='%(asctime)s %(message)s', datefmt='[%m/%d/%Y]', level=logging.INFO)
-        self.logger.info('Starting experimento.')
+        logging.basicConfig(
+            format="%(asctime)s %(message)s", datefmt="[%m/%d/%Y]", level=logging.INFO
+        )
+        self.logger.info("Starting experimento.")
 
         self.window.set_framerate_limit(FRAME_LIMIT)
         self.view_rect = Rect(Vector2(0, 0), Vector2(3500, 2000))
         self.camera = View(self.view_rect)
         self.create_objects()
-        
 
     def generate_objects(self) -> None:
-        """ 
+        """
         Randomize and put onto the screen custom figures
         """
         pass
-    
+
     def create_objects(self) -> None:
         self.bodies = [
-            Body(Vector2(500, 500), Vector2(100, 0), 100),
-            Body(Vector2(1000, 500), Vector2(-100, 0), 75),
+            Body((500, 500), Vector2(100, 0), 100),
+            Body((1000, 500), Vector2(-100, 0), 75),
+            Body((750, 100), Vector2(0, 200), 300),
+            Body((500, 250), Vector2(100, 100), 1000),
         ]
 
-        # TODO: All of in one text 
+        # TODO: All of in one text
         mouse_pos = Text(self.font, "Mouse pos: 0 0")
-        mouse_pos.position = Vector2(10, 50)
+        mouse_pos.position = (10, 50)
         mouse_pos.fill_color = Color.BLACK
 
         fps = Text(self.font, "FPS: 0")
@@ -100,23 +126,22 @@ class World:
             mouse_pos,
             fps,
         ]
-  
+
     # TODO: Move to new CollisionSystem class
     def resolve_CC_collision(self) -> None:
 
         for body_a in self.bodies:
             for body_b in self.bodies:
 
-                if body_a == body_b: # 85: distance == 0 duplicating logic
+                if body_a == body_b:  # 85: distance == 0 duplicating logic
                     continue
-                
+
                 delta = body_b.position - body_a.position
-                distance = math.sqrt(delta.x ** 2 + delta.y ** 2)
+                distance = math.sqrt(delta.x**2 + delta.y**2)
                 total_radius = body_a.radius + body_b.radius
 
-                if distance >= total_radius or distance == 0: # ???
+                if distance >= total_radius or distance == 0:  # ???
                     return
-
                 normal = delta / distance
                 overlap = total_radius - distance
                 total_inv_mass = body_b.inv_mass + body_a.inv_mass
@@ -143,7 +168,10 @@ class World:
 
                 body_a.velocity = body_a.velocity - normal * (j * body_a.inv_mass)
                 body_b.velocity = body_b.velocity + normal * (j * body_b.inv_mass)
-                                            
+
+    def check_boundaries(self) -> None:
+        pass
+
     def execute(self) -> None:
 
         while self.window.is_open:
@@ -157,11 +185,13 @@ class World:
                 if isinstance(event, KeyPressedEvent):
                     if event.code == Keyboard.ESCAPE or event.code == Keyboard.PERIOD:
                         self.window.close()
+                if isinstance(event, KeyPressedEvent):
+                    if event.code == Keyboard.SPACE:
+                        self.paused = not self.paused
 
-
-            # NOTE: I think, here should simple switch with "separated views", 
+            # NOTE: I think, here should simple switch with "separated views",
             # where we would can to choose them.
-            
+
             # Updating
             self.resolve_CC_collision()
             for body in self.bodies:
@@ -188,26 +218,6 @@ class World:
             return True
         return False
 
-
-class LineShape(RectangleShape):
-
-    def __init__(self, start : Vector2, end : Vector2, thickness) -> None:
-        super().__init__((0, 0))
-        self.render(start, end, thickness)
-
-    # TODO: Need to fix rotation.   
-    def render(self, start : Vector2, end : Vector2, thickness) -> None:
-        direction = end - start
-        length = math.sqrt(direction.x ** 2 + direction.y ** 2)
-
-        self.size = Vector2(length, thickness)
-        self.origin = Vector2(0, thickness / 2)
-        self.position = start
-
-        angle = math.atan2(direction.y, direction.x) * 180.0 / 3.14 
-        self.rotation = angle
-
-# ---------- Entry point ------------
 
 def main():
     World().execute()
