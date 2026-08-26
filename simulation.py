@@ -14,16 +14,9 @@ import logging
 
 GRAVITY = 0.8
 RESTITUTION = 0.7
-APP_TITLE = "NN-LIFE"
+APP_TITLE = "Skibidi app"
 FONT_PATH = "./font.ttf"
 FRAME_LIMIT = 144
-
-
-class BodyType(Enum):
-    CIRCLE = 0
-    RECT = 1
-    LINE = 2
-    TEXT = 3
 
 
 # TODO: Need to fix rotation. At the point, I can rewrite line like a primitive.
@@ -47,28 +40,47 @@ class LineShape(RectangleShape):
 
 class ScreenInfo(Text):
 
+    message_pool = []
+
     def __init__(self, font, string=None, character_size=30):
         super().__init__(font, string, character_size)
+        self.position = Vector2(25, 25)
+        self.fill_color = Color.MAGENTA
 
-    def update(dt):
-        pass
+    def update(self, dt, window) -> None:
+        fps = f"FPS: {round(1 / dt)} \n"
+        mouse_pos = f"Mouse pos {Mouse.get_position(window)} \n"
+        sep = f"------\n"
+        self.string = fps + mouse_pos + sep
+
+        for _ in self.message_pool:
+            self.string += self.message_pool.pop(0)
+
+    def add_message(self, message: str) -> None:
+        self.message_pool.append(message + "\n")
 
 
 class Body(CircleShape):
 
-    def __init__(self, pos, vel, mass, radius=50) -> None:
+    def __init__(self, pos, vel, mass=100, radius=40) -> None:
         super().__init__(radius)
         self.position = pos
         self.velocity = vel
+        self.acceleration = Vector2(0, 0)
         self.mass = mass
         self.restitution = RESTITUTION
-        self.fill_color = Color.CYAN
         self.inv_mass = 1 / mass if mass > 0 else 0
+
+        self.fill_color = Color.CYAN
 
     def update(self, dt) -> None:
         if self.mass == 0:
             return
         self.position += self.velocity * dt
+        self.velocity += self.acceleration * dt
+
+    def add_velocity(self, velocity: Vector2) -> None:
+        self.velocity += velocity
 
 
 class World:
@@ -80,20 +92,21 @@ class World:
     mode = VideoMode(3500, 2000)
     window = RenderWindow(mode, APP_TITLE, Style.CLOSE | Style.TITLEBAR)
     clock = Clock()
-    font = Font.from_file(FONT_PATH)
     dt = 0
     dt_accum = 0
     paused = False
 
-    def __init__(self) -> None:
+    font = Font.from_file(FONT_PATH)
+    screen_info = ScreenInfo(font)
 
+    def __init__(self) -> None:
+        self.window.set_framerate_limit(FRAME_LIMIT)
         # TODO: Need to been customized in utils instance
         logging.basicConfig(
             format="%(asctime)s %(message)s", datefmt="[%m/%d/%Y]", level=logging.INFO
         )
         self.logger.info("Starting experimento.")
 
-        self.window.set_framerate_limit(FRAME_LIMIT)
         self.view_rect = Rect(Vector2(0, 0), Vector2(3500, 2000))
         self.camera = View(self.view_rect)
         self.create_objects()
@@ -102,7 +115,7 @@ class World:
         """
         Randomize and put onto the screen custom figures
         """
-        pass
+        raise NotImplemented()
 
     def create_objects(self) -> None:
         self.bodies = [
@@ -112,22 +125,57 @@ class World:
             Body((500, 250), Vector2(100, 100), 1000),
         ]
 
-        # TODO: All of in one text
-        mouse_pos = Text(self.font, "Mouse pos: 0 0")
-        mouse_pos.position = (10, 50)
-        mouse_pos.fill_color = Color.BLACK
+    def check_boundaries(self) -> None:
+        pass
 
-        fps = Text(self.font, "FPS: 0")
-        fps.position = Vector2(300, 50)
-        fps.fill_color = Color.BLACK
+    def execute(self) -> None:
 
-        # TODO: Remove shit
-        self.texts = [
-            mouse_pos,
-            fps,
-        ]
+        while self.window.is_open:
+            self.tick()
+            self.window.view = self.camera
 
-    # TODO: Move to new CollisionSystem class
+            # Events
+            for event in self.window.events:
+                if isinstance(event, ClosedEvent):
+                    self.window.close()
+                if isinstance(event, KeyPressedEvent):
+                    if event.code == Keyboard.ESCAPE or event.code == Keyboard.PERIOD:
+                        self.window.close()
+                if isinstance(event, KeyPressedEvent):
+                    if event.code == Keyboard.SPACE:
+                        self.paused = not self.paused
+
+            # NOTE: I think, here should simple switch with "separated views",
+            # where we would can to choose them.
+
+            # Updating
+            self.resolve_CC_collision()
+            for body in self.bodies:
+                body.update(self.dt)
+            self.screen_info.update(self.dt, self.window)
+            self.screen_info.add_message("hello")
+            self.screen_info.add_message("hello1")
+
+            # Drawing
+            self.window.clear(Color(80, 80, 80))
+
+            for body in self.bodies:
+                self.window.draw(body)
+            self.window.draw(self.screen_info)
+            self.window.display()
+
+    def tick(self) -> None:
+        self.dt = self.clock.restart().seconds
+        if self.dt > 0.1:
+            self.dt = 0
+
+    def is_reach_time(self, sec) -> bool:
+        self.dt_accum += self.dt
+        if self.dt_accum > sec:
+            self.dt_accum = 0
+            return True
+        return False
+
     def resolve_CC_collision(self) -> None:
 
         for body_a in self.bodies:
@@ -168,55 +216,6 @@ class World:
 
                 body_a.velocity = body_a.velocity - normal * (j * body_a.inv_mass)
                 body_b.velocity = body_b.velocity + normal * (j * body_b.inv_mass)
-
-    def check_boundaries(self) -> None:
-        pass
-
-    def execute(self) -> None:
-
-        while self.window.is_open:
-            self.tick()
-            self.window.view = self.camera
-
-            # Events
-            for event in self.window.events:
-                if isinstance(event, ClosedEvent):
-                    self.window.close()
-                if isinstance(event, KeyPressedEvent):
-                    if event.code == Keyboard.ESCAPE or event.code == Keyboard.PERIOD:
-                        self.window.close()
-                if isinstance(event, KeyPressedEvent):
-                    if event.code == Keyboard.SPACE:
-                        self.paused = not self.paused
-
-            # NOTE: I think, here should simple switch with "separated views",
-            # where we would can to choose them.
-
-            # Updating
-            self.resolve_CC_collision()
-            for body in self.bodies:
-                body.update(self.dt)
-
-            # Drawing
-            self.window.clear(Color(80, 80, 80))
-
-            for body in self.bodies:
-                self.window.draw(body)
-            for text in self.texts:
-                self.window.draw(text)
-            self.window.display()
-
-    def tick(self) -> None:
-        self.dt = self.clock.restart().seconds
-        if self.dt > 0.1:
-            self.dt = 0
-
-    def is_reach_time(self, sec) -> bool:
-        self.dt_accum += self.dt
-        if self.dt_accum > sec:
-            self.dt_accum = 0
-            return True
-        return False
 
 
 def main():
