@@ -1,3 +1,5 @@
-imagination.todo
-.vscode/*
+plan.todo
 probe.py
+.vscode/*
+__pycache__/*
+.pytest_cache__/*

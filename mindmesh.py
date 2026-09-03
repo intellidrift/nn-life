@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Now, the Black formatter extension has been used.
 
 from sfml.graphics import *
 from sfml.system import *
@@ -26,16 +27,22 @@ class ShapeType(Enum):
 
 
 class V2(Vector2):
-    def __init__(self, x=0, y=0):
+    def __init__(self, x=0, y=0) -> None:
         super().__init__(x, y)
 
-    def dot(self):
+    def dot(self, other: V2) -> V2:
+        raise NotImplemented()
+
+    def distance(self, other: V2) -> float:
+        raise NotImplemented()
+
+    def normalized(self) -> V2:
         raise NotImplemented()
 
 
 class ScreenInfo(Text):
 
-    def __init__(self, font, string=None, character_size=24):
+    def __init__(self, font, string=None, character_size=24) -> None:
         super().__init__(font, string, character_size)
         self.message_pool = []
         self.position = V2(25, 25)
@@ -93,11 +100,11 @@ class Body(CircleShape):
         self.velocity += velocity
 
 
-class SituationSim:
+class PhysicsSimulation:
 
     # fmt: off
     title    = APP_TITLE
-    mode     = VideoMode(3500, 2000)
+    mode     = VideoMode(3000, 1800)
     window   = RenderWindow(mode, APP_TITLE, Style.CLOSE | Style.TITLEBAR)
     clock    = Clock()
     dt       = 0
@@ -111,7 +118,7 @@ class SituationSim:
 
     def __init__(self) -> None:
         self.window.set_framerate_limit(FRAME_LIMIT)
-        self.view_rect = Rect(V2(0, 0), V2(3500, 2000))
+        self.view_rect = Rect(V2(0, 0), V2(3000, 1800))
         self.camera = View(self.view_rect)
         self.create_objects()
 
@@ -131,38 +138,37 @@ class SituationSim:
             self.tick_world()
             self.window.view = self.camera
 
-            # Events
-            for event in self.window.events:
-                if isinstance(event, ClosedEvent):
+            self.event_processing()
+            if not self.paused:
+                self.update_processing()
+            self.render_processing()
+
+    def event_processing(self) -> None:
+        for event in self.window.events:
+            if isinstance(event, ClosedEvent):
+                self.window.close()
+            if isinstance(event, KeyPressedEvent):
+                if event.code == Keyboard.ESCAPE or event.code == Keyboard.PERIOD:
                     self.window.close()
-                if isinstance(event, KeyPressedEvent):
-                    if event.code == Keyboard.ESCAPE or event.code == Keyboard.PERIOD:
-                        self.window.close()
-                if isinstance(event, KeyPressedEvent):
-                    if event.code == Keyboard.SPACE:
-                        self.paused = not self.paused
+            if isinstance(event, KeyReleasedEvent):
+                if event.code == Keyboard.SPACE:
+                    self.paused = not self.paused
 
-            # NOTE: I think, here should simple switch with "separated views",
-            # where we would can to choose them.
+    def update_processing(self) -> None:
+        self.resolve_cc_collision()
+        for body in self.bodies:
+            body.update(self.dt)
+        self.screen_info.update(self.dt, self.window)
 
-            # # Updating
-            # if self.paused:
-            #     self.dt = 0
+    def render_processing(self) -> None:
+        self.window.clear(Color(80, 80, 80))
 
-            self.resolve_cc_collision()
-            for body in self.bodies:
-                body.update(self.dt)
-            self.screen_info.update(self.dt, self.window)
+        for body in self.bodies:
+            self.window.draw(body)
+            self.window.draw(body.line)
 
-            # Drawing
-            self.window.clear(Color(80, 80, 80))
-
-            for body in self.bodies:
-                self.window.draw(body)
-                self.window.draw(body.line)
-
-            self.window.draw(self.screen_info)
-            self.window.display()
+        self.window.draw(self.screen_info)
+        self.window.display()
 
     def gen_body(self, shape_type) -> None:
         raise NotImplemented()
@@ -225,7 +231,7 @@ class SituationSim:
 
 
 def main():
-    SituationSim().execute()
+    PhysicsSimulation().execute()
     # rand = Random().randint(100, 400)
     # print(rand)
 
