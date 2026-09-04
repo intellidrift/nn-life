@@ -18,6 +18,7 @@ ELASTICITY  = 0.7
 APP_TITLE   = "Skibidi app"
 FONT_PATH   = "./font.ttf"
 FRAME_LIMIT = 144
+RAND        = Random()
 # fmt: on
 
 
@@ -62,39 +63,48 @@ class ScreenInfo(Text):
         self.message_pool.append(message + "\n")
 
 
-class Body(CircleShape):
+class Body:
 
     # TODO: Нужны методы для квадратов полуразмеры для удобства
+    # TODO: Нужно заставить крутиться круги и все остальное.
 
-    def __init__(self, shape_type, pos, vel, m=100, radius=40) -> None:
-        super().__init__(radius)
+    def __init__(self, shape_type: ShapeType, pos: V2, vel: V2, m=100) -> None:
 
         # fmt: off
-        self.position     = pos
+        self.position     = pos 
         self.velocity     = vel
         self.acceleration = V2(0, 0)
         self.mass         = m
         self.elasticity   = ELASTICITY
         self.inv_mass     = 1 / m if m > 0 else 0
-        self.angular_vel  = 1
-        self.rad_rotation = 1
+        self.shape_type   = shape_type
 
-        self.shape_type  = shape_type
-        self.fill_color  = Color.CYAN
-        self.origin      = (radius, radius)
+        if shape_type == ShapeType.CIRCLE:
+            self.radius = RAND.randint(20, 35)
 
-        self.line            = RectangleShape((radius, 2))
-        self.line.origin     = (0, 1)
-        self.line.fill_color = Color.BLACK
+            self.rad_rotation   = 24
+            self.angular_vel    = 1
+
+            self.shape             = CircleShape(self.radius)
+            self.shape.position    = self.position
+            self.shape.fill_color  = Color.CYAN
+            self.shape.origin      = V2(self.radius, self.radius)
+
+            self.line            = RectangleShape(V2(self.radius, 4))
+            self.line.origin     = V2(0, 1)
+            self.line.fill_color = Color.BLACK
         # fmt: on
 
     def update(self, dt) -> None:
-        if self.mass == 0:
-            return
         self.position += self.velocity * dt
         self.velocity += self.acceleration
+        rads = radians(self.rad_rotation)
 
+        # NOTE: Syncing
+        self.shape.position = self.position
+        self.shape.rotate(rads * dt)
         self.line.position = self.position
+        self.line.rotate(rads * dt)
 
     def add_velocity(self, velocity: V2) -> None:
         self.velocity += velocity
@@ -105,7 +115,7 @@ class PhysicsSimulation:
     # fmt: off
     title    = APP_TITLE
     mode     = VideoMode(3000, 1800)
-    window   = RenderWindow(mode, APP_TITLE, Style.CLOSE | Style.TITLEBAR)
+    window   = RenderWindow(mode, APP_TITLE)
     clock    = Clock()
     dt       = 0
     dt_accum = 0
@@ -114,20 +124,22 @@ class PhysicsSimulation:
 
     font = Font.from_file(FONT_PATH)
     screen_info = ScreenInfo(font)
-    rand = Random()
 
     def __init__(self) -> None:
         self.window.set_framerate_limit(FRAME_LIMIT)
+        self.window.settings.antialiasing_level = 8
+        self.window.set_vertical_synchronization_enabled(True)
+
         self.view_rect = Rect(V2(0, 0), V2(3000, 1800))
         self.camera = View(self.view_rect)
         self.create_objects()
 
     def create_objects(self) -> None:
         self.bodies = [
-            Body(ShapeType.CIRCLE, (500, 500), V2(100, 0), 100),
-            Body(ShapeType.CIRCLE, (1000, 500), V2(-100, 0), 75),
-            Body(ShapeType.CIRCLE, (750, 100), V2(0, 200), 300),
-            Body(ShapeType.CIRCLE, (500, 250), V2(100, 100), 1000),
+            Body(ShapeType.CIRCLE, V2(500, 500), V2(100, 0)),
+            Body(ShapeType.CIRCLE, V2(1000, 500), V2(-100, 0)),
+            Body(ShapeType.CIRCLE, V2(750, 100), V2(0, 200)),
+            Body(ShapeType.CIRCLE, V2(500, 250), V2(100, 100)),
         ]
 
     def check_boundaries(self) -> None:
@@ -148,7 +160,7 @@ class PhysicsSimulation:
             if isinstance(event, ClosedEvent):
                 self.window.close()
             if isinstance(event, KeyPressedEvent):
-                if event.code == Keyboard.ESCAPE or event.code == Keyboard.PERIOD:
+                if event.code == Keyboard.PERIOD:
                     self.window.close()
             if isinstance(event, KeyReleasedEvent):
                 if event.code == Keyboard.SPACE:
@@ -164,15 +176,17 @@ class PhysicsSimulation:
         self.window.clear(Color(80, 80, 80))
 
         for body in self.bodies:
-            self.window.draw(body)
+            self.window.draw(body.shape)
             self.window.draw(body.line)
 
         self.window.draw(self.screen_info)
         self.window.display()
 
+    # TODO: Out of class needed!
     def gen_body(self, shape_type) -> None:
         raise NotImplemented()
 
+    # TODO: Out of class needed!
     def gen_color(self) -> None:
         # fmt: off
         red     = self.rand.randint(0, 255)
@@ -195,10 +209,7 @@ class PhysicsSimulation:
 
     def resolve_cc_collision(self) -> None:
         for body_a in self.bodies:
-            for body_b in self.bodies:
-                if body_a == body_b:
-                    continue
-
+            for body_b in self.bodies[1::]:
                 delta = body_b.position - body_a.position
                 distance = math.sqrt(delta.x**2 + delta.y**2)
                 total_radius = body_a.radius + body_b.radius
