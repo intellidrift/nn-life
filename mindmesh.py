@@ -1,30 +1,35 @@
 #!/usr/bin/env python3
-# Now, the Black formatter extension has been used.
 
 from sfml.graphics import *
 from sfml.system import *
 from sfml.window import *
 from enum import *
 from random import *
-
-import os
-import sys
-import subprocess
 import math
 
+# NOTE: Now, the Black formatter extension has been used.
+# TODO: Logger class.
+# TODO: Random shape generator class.
+# TODO: Arguments handling.
+# TODO: Check boundaries (elasticity)
+# TODO: CollisionSystem class
+# TODO: I need to override operator overloading for compatibility.
+# TODO: I have an idea that we can appending computation magnitudes as once.
+
+
+class Colors:
+    RED = "\033[31m"
+    GREEN = "\033[32m"
+    YELLOW = "\033[33m"
+    BLUE = "\033[34m"
+    RESET = "\033[0m"
+
+
 # fmt: off
-GRAVITY     = 0.8
-ELASTICITY  = 0.7
 APP_TITLE   = "Skibidi app"
 FONT_PATH   = "./font.ttf"
-FRAME_LIMIT = 144
 RAND        = Random()
 # fmt: on
-
-
-class ShapeType(Enum):
-    AABB = 0
-    CIRCLE = 1
 
 
 class V2(Vector2):
@@ -32,127 +37,136 @@ class V2(Vector2):
         super().__init__(x, y)
 
     def dot(self, other: V2) -> V2:
-        raise NotImplemented()
+        return V2((self.x * other.x) + (self.y * other.y))
 
-    def distance(self, other: V2) -> float:
-        raise NotImplemented()
+    def distance(self) -> float:
+        return math.sqrt(self.x**2 + self.y**2)
 
     def normalized(self) -> V2:
-        raise NotImplemented()
-
-
-class ScreenInfo(Text):
-
-    def __init__(self, font, string=None, character_size=24) -> None:
-        super().__init__(font, string, character_size)
-        self.message_pool = []
-        self.position = V2(25, 25)
-        self.fill_color = Color.MAGENTA
-
-    def update(self, dt, window) -> None:
-        freq = round(1 / dt)
-
-        fps = f"Current fps: {freq} \n"
-        mouse_pos = f"Mouse position: {Mouse.get_position(window)} \n"
-        self.string = fps + mouse_pos
-
-        for message in self.message_pool:
-            self.string += message
-
-    def println(self, message: str) -> None:
-        self.message_pool.append(message + "\n")
+        return self / self.distance()
 
 
 class Body:
 
-    # TODO: Нужны методы для квадратов полуразмеры для удобства
-    # TODO: Нужно заставить крутиться круги и все остальное.
+    elasticity = 0.7
+    gravity = 0.8
 
-    def __init__(self, shape_type: ShapeType, pos: V2, vel: V2, m=100) -> None:
-
+    def __init__(self, pos: V2, vel: V2, m=10, is_static=False) -> None:
         # fmt: off
-        self.position     = pos 
-        self.velocity     = vel
-        self.acceleration = V2(0, 0)
-        self.mass         = m
-        self.elasticity   = ELASTICITY
-        self.inv_mass     = 1 / m if m > 0 else 0
-        self.shape_type   = shape_type
+        self.pos      = pos 
+        self.vel      = vel
+        self.acc      = V2(0, 0)
+        self.mass     = m
+        self.rad_rot  = 24
+        self.ang_vel  = 1
+        self.inv_mass = 1 / m if m > 0 else 0
 
-        if shape_type == ShapeType.CIRCLE:
-            self.radius = RAND.randint(20, 35)
-
-            self.rad_rotation   = 24
-            self.angular_vel    = 1
-
-            self.shape             = CircleShape(self.radius)
-            self.shape.position    = self.position
-            self.shape.fill_color  = Color.CYAN
-            self.shape.origin      = V2(self.radius, self.radius)
-
-            self.line            = RectangleShape(V2(self.radius, 4))
-            self.line.origin     = V2(0, 1)
-            self.line.fill_color = Color.BLACK
+        if is_static:
+            self.inv_mass = 0
         # fmt: on
 
-    def update(self, dt) -> None:
-        self.position += self.velocity * dt
-        self.velocity += self.acceleration
-        rads = radians(self.rad_rotation)
+    def integrate_magnitude(self, dt) -> None:
+        self.pos += self.vel * dt
+        self.vel += self.acc * dt
+        self.acc = V2(0, 0)
 
-        # NOTE: Syncing
-        self.shape.position = self.position
-        self.shape.rotate(rads * dt)
-        self.line.position = self.position
-        self.line.rotate(rads * dt)
+    def apply_force(self, force: V2) -> None:
+        if self.is_static():
+            return
+        self.vel += force * self.inv_mass
 
-    def add_velocity(self, velocity: V2) -> None:
-        self.velocity += velocity
+    def is_static(self) -> bool:
+        if self.inv_mass == 0:
+            return True
 
 
-class PhysicsSimulation:
+class Entity(Body):
+    def __init__(self, pos: V2, vel: V2) -> None:
+        super().__init__(pos, vel)
 
-    # fmt: off
-    title    = APP_TITLE
-    mode     = VideoMode(3000, 1800)
-    window   = RenderWindow(mode, APP_TITLE)
-    clock    = Clock()
-    dt       = 0
-    dt_accum = 0
-    paused   = False
-    # fmt: on
+    def draw(self) -> None:
+        pass
+
+
+class CircleObject(Entity):
+
+    radius = 50 / 2  # not like this.
+
+    def __init__(self, pos: V2, vel: V2, m=50) -> None:
+        super().__init__(pos, vel)
+
+        self.shape = CircleShape(self.radius)
+        self.shape.radius = self.radius
+        self.shape.origin = V2(self.radius, self.radius)
+        self.shape.fill_color = Color.BLUE
+
+        self.line = RectangleShape(V2(self.radius, 4))
+        self.line.position = pos
+        self.line.origin = V2(0, 1)
+        self.line.fill_color = Color.BLACK
+
+    def apply_state(self, dt) -> None:
+        self.integrate_magnitude(dt)
+        self.shape.position = self.pos
+        self.line.position = self.pos
+
+    def draw(self, target: RenderTarget) -> None:
+        target.draw(self.shape)
+        target.draw(self.line)
+
+
+class AABBObject(Entity):
+    def __init__(self, pos: V2, vel: V2, m=40, radius=None) -> None:
+        super().__init__(pos, vel)
+
+        self.shape = RectangleShape(V2(50, 50))
+        self.shape.position = pos
+        self.shape.origin = V2(pos.x / 2, pos.y / 2)
+        self.shape.fill_color = Color.YELLOW
+
+    def apply_state(self, dt) -> None:
+        self.integrate_magnitude(dt)
+        self.shape.position = self.pos
+
+    def draw(self, target: RenderTarget) -> None:
+        target.draw(self.shape)
+
+
+class MindMesh:
 
     font = Font.from_file(FONT_PATH)
-    screen_info = ScreenInfo(font)
 
     def __init__(self) -> None:
-        self.window.set_framerate_limit(FRAME_LIMIT)
-        self.window.settings.antialiasing_level = 8
-        self.window.set_vertical_synchronization_enabled(True)
 
-        self.view_rect = Rect(V2(0, 0), V2(3000, 1800))
-        self.camera = View(self.view_rect)
-        self.create_objects()
+        # fmt: off
+        self.title     = APP_TITLE
+        self.mode      = VideoMode(3000, 1800) # Screen width height
+        self.window    = RenderWindow(self.mode, self.title)
+        self.clock     = Clock()
+        self.dt        = 0
+        self.paused    = False
+        # fmt: on
 
-    def create_objects(self) -> None:
-        self.bodies = [
-            Body(ShapeType.CIRCLE, V2(500, 500), V2(100, 0)),
-            Body(ShapeType.CIRCLE, V2(1000, 500), V2(-100, 0)),
-            Body(ShapeType.CIRCLE, V2(750, 100), V2(0, 200)),
-            Body(ShapeType.CIRCLE, V2(500, 250), V2(100, 100)),
+        self.entities: list[Entity] = [
+            CircleObject(V2(100, 100), V2(500, 500)),
+            CircleObject(V2(100, 100), V2(500, 0)),
+            AABBObject(V2(1000, 0), V2(300, 0)),
+            AABBObject(V2(700, 500), V2(300, 0)),
         ]
 
-    def check_boundaries(self) -> None:
-        pass
+        self.window.set_framerate_limit(144)
+        self.window.set_vertical_synchronization_enabled(True)
+        self.window.settings.antialiasing_level = 8
 
     def execute(self) -> None:
         while self.window.is_open:
             self.tick_world()
-            self.window.view = self.camera
-
             self.event_processing()
             if not self.paused:
-                self.update_processing()
+                self.state_processing()
+                self.window.set_title("RUNNING!")
+            else:
+                self.window.set_title("PAUSED!")
             self.render_processing()
 
     def event_processing(self) -> None:
@@ -166,34 +180,15 @@ class PhysicsSimulation:
                 if event.code == Keyboard.SPACE:
                     self.paused = not self.paused
 
-    def update_processing(self) -> None:
-        self.resolve_cc_collision()
-        for body in self.bodies:
-            body.update(self.dt)
-        self.screen_info.update(self.dt, self.window)
+    def state_processing(self) -> None:
+        for entity in self.entities:
+            entity.apply_state(self.dt)
 
     def render_processing(self) -> None:
         self.window.clear(Color(80, 80, 80))
-
-        for body in self.bodies:
-            self.window.draw(body.shape)
-            self.window.draw(body.line)
-
-        self.window.draw(self.screen_info)
+        for entity in self.entities:
+            entity.draw(self.window)
         self.window.display()
-
-    # TODO: Out of class needed!
-    def gen_body(self, shape_type) -> None:
-        raise NotImplemented()
-
-    # TODO: Out of class needed!
-    def gen_color(self) -> None:
-        # fmt: off
-        red     = self.rand.randint(0, 255)
-        green   = self.rand.randint(0, 255)
-        blue    = self.rand.randint(0, 255)
-        # fmt: on
-        return Color(red, green, blue)
 
     def tick_world(self) -> None:
         self.dt = self.clock.restart().seconds
@@ -207,45 +202,9 @@ class PhysicsSimulation:
             return True
         return False
 
-    def resolve_cc_collision(self) -> None:
-        for body_a in self.bodies:
-            for body_b in self.bodies[1::]:
-                delta = body_b.position - body_a.position
-                distance = math.sqrt(delta.x**2 + delta.y**2)
-                total_radius = body_a.radius + body_b.radius
-
-                if distance >= total_radius or distance == 0:  # ???
-                    return
-
-                normal = delta / distance
-                overlap = total_radius - distance
-                total_inv_mass = body_b.inv_mass + body_a.inv_mass
-
-                correction = normal * (overlap / total_inv_mass)
-
-                body_a.position = body_a.position - correction * body_a.inv_mass
-                body_b.position = body_b.position + correction * body_b.inv_mass
-
-                rel_vel = body_b.velocity - body_a.velocity
-                vel_along_norm = normal.x * rel_vel.x + normal.y * normal.y
-
-                if vel_along_norm > 0:
-                    return
-
-                e = min(body_a.elasticity, body_b.elasticity)
-
-                imp_scalar = -(1.0 + e) * vel_along_norm
-                imp_scalar /= total_inv_mass
-
-                body_a.add_velocity(-normal * (imp_scalar * body_a.inv_mass))
-                body_b.add_velocity(normal * (imp_scalar * body_a.inv_mass))
+    def check_boundaries(self) -> None:
+        pass
 
 
-def main():
-    PhysicsSimulation().execute()
-    # rand = Random().randint(100, 400)
-    # print(rand)
-
-
-if __name__ == "__main__":
-    main()
+sim = MindMesh()
+sim.execute()

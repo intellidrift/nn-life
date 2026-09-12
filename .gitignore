@@ -3,3 +3,4 @@ probe.py
 .vscode/*
 __pycache__/*
 .pytest_cache__/*
+idea.md
