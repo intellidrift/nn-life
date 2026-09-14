@@ -5,9 +5,9 @@ from sfml.system import *
 from sfml.window import *
 from enum import *
 from random import *
+from abc import *
 import math
 
-# NOTE: Now, the Black formatter extension has been used.
 # TODO: Logger class.
 # TODO: Random shape generator class.
 # TODO: Arguments handling.
@@ -16,61 +16,54 @@ import math
 # TODO: I need to override operator overloading for compatibility.
 # TODO: I have an idea that we can appending computation magnitudes as once.
 
-
-class Colors:
-    RED = "\033[31m"
-    GREEN = "\033[32m"
-    YELLOW = "\033[33m"
-    BLUE = "\033[34m"
-    RESET = "\033[0m"
-
-
-# fmt: off
-APP_TITLE   = "Skibidi app"
-FONT_PATH   = "./font.ttf"
-RAND        = Random()
-# fmt: on
+# class Colors:
+#     RED = "\033[31m"
+#     GREEN = "\033[32m"
+#     YELLOW = "\033[33m"
+#     BLUE = "\033[34m"
+#     RESET = "\033[0m"
 
 
-class V2(Vector2):
+class Vec2(Vector2):
+    ZERO: Vec2
+
     def __init__(self, x=0, y=0) -> None:
         super().__init__(x, y)
 
-    def dot(self, other: V2) -> V2:
-        return V2((self.x * other.x) + (self.y * other.y))
+    def dot(self, other: Vec2) -> Vec2:
+        return Vec2((self.x * other.x) + (self.y * other.y))
 
     def distance(self) -> float:
         return math.sqrt(self.x**2 + self.y**2)
 
-    def normalized(self) -> V2:
+    def normalized(self) -> Vec2:
         return self / self.distance()
 
 
-class Body:
+Vector2Like: Vec2 | Vector2 | tuple[int | float, int | float]
 
+Vec2.ZERO = Vec2(0, 0)
+
+
+class Body:
     elasticity = 0.7
     gravity = 0.8
 
-    def __init__(self, pos: V2, vel: V2, m=10, is_static=False) -> None:
-        # fmt: off
-        self.pos      = pos 
-        self.vel      = vel
-        self.acc      = V2(0, 0)
-        self.mass     = m
-        self.rad_rot  = 24
-        self.ang_vel  = 1
-        self.inv_mass = 1 / m if m > 0 else 0
-
-        if is_static:
-            self.inv_mass = 0
-        # fmt: on
+    def __init__(self, pos: Vec2, vel: Vec2) -> None:
+        self.pos = pos
+        self.vel = vel
+        self.acc = Vec2.ZERO
+        self.mass = 100
+        self.rad_rot = 24
+        self.ang_vel = 1
+        self.inv_mass = 1 / self.mass if self.mass > 0 else 0
 
     def integrate_magnitude(self, dt) -> None:
         self.pos += self.vel * dt
         self.vel += self.acc * dt
-        self.acc = V2(0, 0)
+        self.acc = Vec2.ZERO
 
-    def apply_force(self, force: V2) -> None:
+    def apply_force(self, force: Vec2) -> None:
         if self.is_static():
             return
         self.vel += force * self.inv_mass
@@ -80,32 +73,21 @@ class Body:
             return True
 
 
-class Entity(Body):
-    def __init__(self, pos: V2, vel: V2) -> None:
+class CircleObject(Body):
+    def __init__(self, pos: Vec2, vel: Vec2, radius: float) -> None:
         super().__init__(pos, vel)
 
-    def draw(self) -> None:
-        pass
-
-
-class CircleObject(Entity):
-
-    radius = 50 / 2  # not like this.
-
-    def __init__(self, pos: V2, vel: V2, m=50) -> None:
-        super().__init__(pos, vel)
-
-        self.shape = CircleShape(self.radius)
-        self.shape.radius = self.radius
-        self.shape.origin = V2(self.radius, self.radius)
+        self.shape = CircleShape(radius)
+        self.shape.radius = radius
+        self.shape.origin = Vec2(radius, radius)
         self.shape.fill_color = Color.BLUE
 
-        self.line = RectangleShape(V2(self.radius, 4))
+        self.line = RectangleShape(Vec2(radius, 8))
         self.line.position = pos
-        self.line.origin = V2(0, 1)
+        self.line.origin = Vec2(0, 1)
         self.line.fill_color = Color.BLACK
 
-    def apply_state(self, dt) -> None:
+    def update(self, dt) -> None:
         self.integrate_magnitude(dt)
         self.shape.position = self.pos
         self.line.position = self.pos
@@ -115,16 +97,16 @@ class CircleObject(Entity):
         target.draw(self.line)
 
 
-class AABBObject(Entity):
-    def __init__(self, pos: V2, vel: V2, m=40, radius=None) -> None:
+class AABBObject(Body):
+    def __init__(self, pos: Vec2, vel: Vec2) -> None:
         super().__init__(pos, vel)
 
-        self.shape = RectangleShape(V2(50, 50))
+        self.shape = RectangleShape(Vec2(50, 50))
         self.shape.position = pos
-        self.shape.origin = V2(pos.x / 2, pos.y / 2)
+        self.shape.origin = Vec2(self.shape.size.x / 2, self.shape.size.y / 2)
         self.shape.fill_color = Color.YELLOW
 
-    def apply_state(self, dt) -> None:
+    def update(self, dt) -> None:
         self.integrate_magnitude(dt)
         self.shape.position = self.pos
 
@@ -133,25 +115,23 @@ class AABBObject(Entity):
 
 
 class MindMesh:
-
-    font = Font.from_file(FONT_PATH)
+    font = Font.from_file("font.ttf")
+    title = "MindMesh 0.0.01v"
+    width = 3000
+    height = 1800
 
     def __init__(self) -> None:
+        self.mode = VideoMode(self.width, self.height)
+        self.window = RenderWindow(self.mode, self.title)
+        self.clock = Clock()
+        self.dt = 0
+        self.paused = False
 
-        # fmt: off
-        self.title     = APP_TITLE
-        self.mode      = VideoMode(3000, 1800) # Screen width height
-        self.window    = RenderWindow(self.mode, self.title)
-        self.clock     = Clock()
-        self.dt        = 0
-        self.paused    = False
-        # fmt: on
-
-        self.entities: list[Entity] = [
-            CircleObject(V2(100, 100), V2(500, 500)),
-            CircleObject(V2(100, 100), V2(500, 0)),
-            AABBObject(V2(1000, 0), V2(300, 0)),
-            AABBObject(V2(700, 500), V2(300, 0)),
+        self.bodies: list[Body] = [
+            CircleObject(Vec2(100, 100), Vec2(500, 500), 35),
+            CircleObject(Vec2(100, 100), Vec2(500, 0), 35),
+            AABBObject(Vec2(1000, 100), Vec2(300, 0)),
+            AABBObject(Vec2(700, 500), Vec2(300, 0)),
         ]
 
         self.window.set_framerate_limit(144)
@@ -181,26 +161,19 @@ class MindMesh:
                     self.paused = not self.paused
 
     def state_processing(self) -> None:
-        for entity in self.entities:
-            entity.apply_state(self.dt)
+        for body in self.bodies:
+            body.update(self.dt)
 
     def render_processing(self) -> None:
         self.window.clear(Color(80, 80, 80))
-        for entity in self.entities:
-            entity.draw(self.window)
+        for body in self.bodies:
+            body.draw(self.window)
         self.window.display()
 
     def tick_world(self) -> None:
         self.dt = self.clock.restart().seconds
         if self.dt > 0.1:
             self.dt = 0
-
-    def is_reach_time(self, sec) -> bool:
-        self.dt_accum += self.dt
-        if self.dt_accum > sec:
-            self.dt_accum = 0
-            return True
-        return False
 
     def check_boundaries(self) -> None:
         pass
