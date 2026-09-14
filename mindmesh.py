@@ -129,8 +129,8 @@ class MindMesh:
         self.paused = False
 
         self.bodies: list[Body] = [
-            CircleObject(Vec2(500, 200), Vec2(200, 0), 35),
-            CircleObject(Vec2(700, 200), Vec2(-200, 0), 35),
+            CircleObject(Vec2(500, 200), Vec2(700, 0), 35),
+            CircleObject(Vec2(1000, 200), Vec2(-700, 0), 35),
             # AABBObject(Vec2(1000, 100), Vec2(300, 0)),
             # AABBObject(Vec2(700, 500), Vec2(300, 0)),
         ]
@@ -162,8 +162,8 @@ class MindMesh:
                     self.paused = not self.paused
 
     def state_processing(self) -> None:
-        self.resolve_cc_collision()
         for body in self.bodies:
+            self.resolve_cc_collision()
             self.check_boundaries(body)
             body.update(self.dt)
 
@@ -218,5 +218,9 @@ class MindMesh:
                 body_b.vel += normal * (imp_scalar * body_a.inv_mass)
 
 
-sim = MindMesh()
-sim.execute()
+def main():
+    sim = MindMesh()
+    sim.execute()
+
+
+main()
