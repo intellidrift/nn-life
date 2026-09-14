@@ -40,7 +40,7 @@ class Vec2(Vector2):
         return self / self.distance()
 
 
-Vector2Like: Vec2 | Vector2 | tuple[int | float, int | float]
+# Vector2Like: Vec2 | Vector2 | tuple[int | float, int | float]
 
 Vec2.ZERO = Vec2(0, 0)
 
@@ -49,7 +49,8 @@ class Body:
     elasticity = 0.7
     gravity = 0.8
 
-    def __init__(self, pos: Vec2, vel: Vec2) -> None:
+    def __init__(self, pos: Vec2, vel: Vec2, radius) -> None:
+        self.radius = radius
         self.pos = pos
         self.vel = vel
         self.acc = Vec2.ZERO
@@ -75,7 +76,7 @@ class Body:
 
 class CircleObject(Body):
     def __init__(self, pos: Vec2, vel: Vec2, radius: float) -> None:
-        super().__init__(pos, vel)
+        super().__init__(pos, vel, radius)
 
         self.shape = CircleShape(radius)
         self.shape.radius = radius
@@ -128,10 +129,10 @@ class MindMesh:
         self.paused = False
 
         self.bodies: list[Body] = [
-            CircleObject(Vec2(100, 100), Vec2(500, 500), 35),
-            CircleObject(Vec2(100, 100), Vec2(500, 0), 35),
-            AABBObject(Vec2(1000, 100), Vec2(300, 0)),
-            AABBObject(Vec2(700, 500), Vec2(300, 0)),
+            CircleObject(Vec2(500, 200), Vec2(200, 0), 35),
+            CircleObject(Vec2(700, 200), Vec2(-200, 0), 35),
+            # AABBObject(Vec2(1000, 100), Vec2(300, 0)),
+            # AABBObject(Vec2(700, 500), Vec2(300, 0)),
         ]
 
         self.window.set_framerate_limit(144)
@@ -161,7 +162,9 @@ class MindMesh:
                     self.paused = not self.paused
 
     def state_processing(self) -> None:
+        self.resolve_cc_collision()
         for body in self.bodies:
+            self.check_boundaries(body)
             body.update(self.dt)
 
     def render_processing(self) -> None:
@@ -175,8 +178,44 @@ class MindMesh:
         if self.dt > 0.1:
             self.dt = 0
 
-    def check_boundaries(self) -> None:
-        pass
+    def check_boundaries(self, body: Body) -> None:
+        if (self.width < body.pos.x + body.radius) or (0 > body.pos.x - body.radius):
+            body.vel.x = -body.vel.x
+        if (self.height < body.pos.y + body.radius) or (0 > body.pos.y - body.radius):
+            body.vel.y = -body.vel.y
+
+    def resolve_cc_collision(self) -> None:
+        for body_a in self.bodies:
+            for body_b in self.bodies[1::]:
+                delta = body_b.pos - body_a.pos
+                distance = math.sqrt(delta.x**2 + delta.y**2)
+                total_radius = body_a.radius + body_b.radius
+
+                if distance >= total_radius or distance == 0:  # ???
+                    return
+
+                normal = delta / distance
+                overlap = total_radius - distance
+                total_inv_mass = body_b.inv_mass + body_a.inv_mass
+
+                correction = normal * (overlap / total_inv_mass)
+
+                body_a.pos = body_a.pos - correction * body_a.inv_mass
+                body_b.pos = body_b.pos + correction * body_b.inv_mass
+
+                rel_vel = body_b.vel - body_a.vel
+                vel_along_norm = normal.x * rel_vel.x + normal.y * normal.y
+
+                if vel_along_norm > 0:
+                    return
+
+                e = min(body_a.elasticity, body_b.elasticity)
+
+                imp_scalar = -(1.0 + e) * vel_along_norm
+                imp_scalar /= total_inv_mass
+
+                body_a.vel -= normal * (imp_scalar * body_a.inv_mass)
+                body_b.vel += normal * (imp_scalar * body_a.inv_mass)
 
 
 sim = MindMesh()
